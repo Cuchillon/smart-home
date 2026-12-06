@@ -5,7 +5,7 @@ use uuid::Uuid;
 #[derive(Debug)]
 pub struct Room {
     id: Uuid,
-    devices: HashMap<Uuid, SmartDevice>,
+    devices: HashMap<String, SmartDevice>,
 }
 
 impl Room {
@@ -13,14 +13,14 @@ impl Room {
         let id = Uuid::new_v4();
         Self {
             id,
-            devices: devices.into_iter().map(|d| (d.get_id(), d)).collect(),
+            devices: devices.into_iter().map(|d| (d.get_id().to_string(), d)).collect(),
         }
     }
 
     pub fn with_id(id: Uuid, devices: impl IntoIterator<Item = SmartDevice>) -> Self {
         Self {
             id,
-            devices: devices.into_iter().map(|d| (d.get_id(), d)).collect(),
+            devices: devices.into_iter().map(|d| (d.get_id().to_string(), d)).collect(),
         }
     }
 
@@ -28,20 +28,20 @@ impl Room {
         self.id
     }
 
-    pub fn get_device(&self, id: Uuid) -> Option<&SmartDevice> {
-        self.devices.get(&id)
+    pub fn get_device(&self, key: &str) -> Option<&SmartDevice> {
+        self.devices.get(key)
     }
 
-    pub fn get_device_mut(&mut self, id: Uuid) -> Option<&mut SmartDevice> {
-        self.devices.get_mut(&id)
+    pub fn get_device_mut(&mut self, key: &str) -> Option<&mut SmartDevice> {
+        self.devices.get_mut(key)
     }
 
-    pub fn add_device(&mut self, device: SmartDevice) {
-        self.devices.insert(device.get_id(), device);
+    pub fn add_device(&mut self, key: String, device: SmartDevice) {
+        self.devices.insert(key, device);
     }
 
-    pub fn remove_device(&mut self, id: Uuid) -> Option<SmartDevice> {
-        self.devices.remove(&id)
+    pub fn remove_device(&mut self, key: &str) -> Option<SmartDevice> {
+        self.devices.remove(key)
     }
 }
 
@@ -73,13 +73,14 @@ mod tests {
     #[test]
     fn test_get_device() {
         let id = Uuid::new_v4();
+        let key = id.to_string();
         let room = Room::new(vec![SmartDevice::Thermometer(Thermometer::with_id(
             id, 22.0,
         ))]);
 
         if let SmartDevice::Thermometer(thermometer) = room
-            .get_device(id)
-            .unwrap_or_else(|| panic!("Thermometer for {} not found", id))
+            .get_device(&key)
+            .unwrap_or_else(|| panic!("Device with key {key} not found"))
         {
             assert_eq!(thermometer.get_temperature(), 22.0);
         } else {
@@ -89,29 +90,30 @@ mod tests {
 
     #[test]
     fn test_get_device_not_found() {
-        let id = Uuid::new_v4();
         let room = Room::new(vec![SmartDevice::Thermometer(Thermometer::new(22.0))]);
-        let not_found_device = room.get_device(id);
+        let not_found_device = room.get_device(&Uuid::new_v4().to_string());
         assert!(not_found_device.is_none());
     }
 
     #[test]
     fn test_add_device() {
         let id = Uuid::new_v4();
+        let key = id.to_string();
         let mut room = Room::new(vec![]);
         let device = SmartDevice::Thermometer(Thermometer::with_id(id, 22.0));
-        room.add_device(device);
-        assert!(room.get_device(id).is_some());
+        room.add_device(key.clone(), device);
+        assert!(room.get_device(&key).is_some());
         assert_eq!(room.devices.len(), 1);
     }
 
     #[test]
     fn test_remove_device() {
         let id = Uuid::new_v4();
+        let key = id.to_string();
         let device = SmartDevice::Thermometer(Thermometer::with_id(id, 22.0));
         let mut room = Room::new(vec![device]);
-        assert!(room.remove_device(id).is_some());
-        assert!(room.remove_device(id).is_none());
+        assert!(room.remove_device(&key).is_some());
+        assert!(room.remove_device(&key).is_none());
         assert!(room.devices.is_empty());
     }
 }

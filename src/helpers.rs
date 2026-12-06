@@ -8,9 +8,9 @@ pub fn get_random_power() -> f64 {
 
 #[macro_export]
 macro_rules! build_room {
-    ($($device:expr),* $(,)?) => {{
+    ($($key:expr => $device:expr),* $(,)?) => {{
         let mut room = $crate::Room::new(vec![]);
-        $(room.add_device($device);)*
+        $(room.add_device($key, $device);)*
         room
     }};
 }
@@ -40,13 +40,14 @@ mod tests {
     #[test]
     fn test_build_room() {
         let (thermometer_id, outlet_id) = (Uuid::new_v4(), Uuid::new_v4());
+        let (thermometer_key, outlet_key) = (thermometer_id.to_string(), outlet_id.to_string());
 
         let room = build_room!(
-            Thermometer::with_id(thermometer_id, 22.0).into(),
-            Outlet::with_id(outlet_id, true, 10.0).into(),
+            thermometer_key.clone() => Thermometer::with_id(thermometer_id, 22.0).into(),
+            outlet_key.clone() => Outlet::with_id(outlet_id, true, 10.0).into(),
         );
 
-        assert!(room.get_device(thermometer_id).is_some());
-        assert!(room.get_device(outlet_id).is_some());
+        assert!(room.get_device(&thermometer_key).is_some());
+        assert!(room.get_device(&outlet_key).is_some());
     }
 }
