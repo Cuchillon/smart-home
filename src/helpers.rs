@@ -19,7 +19,6 @@ macro_rules! build_room {
 mod tests {
     use super::*;
     use crate::{Outlet, Thermometer};
-    use uuid::Uuid;
 
     #[test]
     fn test_get_random_temperature() {
@@ -39,15 +38,12 @@ mod tests {
 
     #[test]
     fn test_build_room() {
-        let (thermometer_id, outlet_id) = (Uuid::new_v4(), Uuid::new_v4());
-        let (thermometer_key, outlet_key) = (thermometer_id.to_string(), outlet_id.to_string());
-
         let room = build_room!(
-            thermometer_key.clone() => Thermometer::with_id(thermometer_id, 22.0).into(),
-            outlet_key.clone() => Outlet::with_id(outlet_id, true, 10.0).into(),
+            "термометр 1".to_string() => Thermometer::new(22.0).into(),
+            "розетка 1".to_string() => Outlet::new(true, 10.0).into(),
         );
 
-        assert!(room.get_device(&thermometer_key).is_some());
-        assert!(room.get_device(&outlet_key).is_some());
+        assert!(room.get_device("термометр 1").is_some());
+        assert!(room.get_device("розетка 1").is_some());
     }
 }

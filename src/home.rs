@@ -7,9 +7,9 @@ pub struct SmartHome {
 }
 
 impl SmartHome {
-    pub fn new(rooms: impl IntoIterator<Item = Room>) -> Self {
+    pub fn new(rooms: impl IntoIterator<Item = (String, Room)>) -> Self {
         Self {
-            rooms: rooms.into_iter().map(|r| (r.get_id().to_string(), r)).collect(),
+            rooms: rooms.into_iter().collect(),
         }
     }
 
@@ -61,41 +61,59 @@ mod tests {
     use crate::SmartDevice;
     use crate::outlet::Outlet;
     use crate::thermometer::Thermometer;
-    use uuid::Uuid;
 
     #[test]
     fn test_rooms() {
         let home = SmartHome::new(vec![
-            Room::new(vec![
-                SmartDevice::Thermometer(Thermometer::new(22.0)),
-                SmartDevice::Outlet(Outlet::new(true, 150.0)),
-            ]),
-            Room::new(vec![SmartDevice::Thermometer(Thermometer::new(19.5))]),
+            (
+                "кухня".to_string(),
+                Room::new(vec![
+                    (
+                        "термометр 1".to_string(),
+                        SmartDevice::Thermometer(Thermometer::new(22.0)),
+                    ),
+                    (
+                        "розетка 1".to_string(),
+                        SmartDevice::Outlet(Outlet::new(true, 150.0)),
+                    ),
+                ]),
+            ),
+            (
+                "гостиная".to_string(),
+                Room::new(vec![(
+                    "термометр 1".to_string(),
+                    SmartDevice::Thermometer(Thermometer::new(19.5)),
+                )]),
+            ),
         ]);
         assert_eq!(home.rooms.len(), 2);
     }
 
     #[test]
     fn test_get_room() {
-        let device_id = Uuid::new_v4();
-        let room_id = Uuid::new_v4();
-        let room_key = room_id.to_string();
-        let device_key = device_id.to_string();
         let home = SmartHome::new(vec![
-            Room::new(vec![SmartDevice::Thermometer(Thermometer::new(22.0))]),
-            Room::with_id(
-                room_id,
-                vec![SmartDevice::Outlet(Outlet::with_id(device_id, true, 150.0))],
+            (
+                "кухня".to_string(),
+                Room::new(vec![(
+                    "термометр 1".to_string(),
+                    SmartDevice::Thermometer(Thermometer::new(22.0)),
+                )]),
+            ),
+            (
+                "гостиная".to_string(),
+                Room::new(vec![(
+                    "розетка 1".to_string(),
+                    SmartDevice::Outlet(Outlet::new(true, 150.0)),
+                )]),
             ),
         ]);
 
-        let room = home.get_room(&room_key).unwrap_or_else(|| {
-            panic!("Room with key {room_key} not found");
-        });
-        if let SmartDevice::Outlet(outlet) =
-            room.get_device(&device_key).unwrap_or_else(|| {
-                panic!("Device with key {device_key} not found");
-            })
+        let room = home
+            .get_room("гостиная")
+            .unwrap_or_else(|| panic!("Room with key 'гостиная' not found"));
+        if let SmartDevice::Outlet(outlet) = room
+            .get_device("розетка 1")
+            .unwrap_or_else(|| panic!("Device with key 'розетка 1' not found"))
         {
             assert!(outlet.is_on());
             assert_eq!(outlet.get_power(), 150.0);
@@ -106,22 +124,20 @@ mod tests {
 
     #[test]
     fn test_turn_off_outlet_via_mutable_access() {
-        let device_id = Uuid::new_v4();
-        let room_id = Uuid::new_v4();
-        let room_key = room_id.to_string();
-        let device_key = device_id.to_string();
-        let mut home = SmartHome::new(vec![Room::with_id(
-            room_id,
-            vec![SmartDevice::Outlet(Outlet::with_id(device_id, true, 15.0))],
+        let mut home = SmartHome::new(vec![(
+            "спальня".to_string(),
+            Room::new(vec![(
+                "розетка 1".to_string(),
+                SmartDevice::Outlet(Outlet::new(true, 15.0)),
+            )]),
         )]);
 
-        let room = home.get_room_mut(&room_key).unwrap_or_else(|| {
-            panic!("Room with key {room_key} not found");
-        });
-        if let SmartDevice::Outlet(outlet) =
-            room.get_device_mut(&device_key).unwrap_or_else(|| {
-                panic!("Device with key {device_key} not found");
-            })
+        let room = home
+            .get_room_mut("спальня")
+            .unwrap_or_else(|| panic!("Room with key 'спальня' not found"));
+        if let SmartDevice::Outlet(outlet) = room
+            .get_device_mut("розетка 1")
+            .unwrap_or_else(|| panic!("Device with key 'розетка 1' not found"))
         {
             assert_eq!(outlet.get_power(), 15.0);
             outlet.turn_off();
@@ -134,74 +150,71 @@ mod tests {
 
     #[test]
     fn test_get_room_not_found() {
-        let home = SmartHome::new(vec![Room::new(vec![SmartDevice::Thermometer(
-            Thermometer::new(22.0),
-        )])]);
-        let not_found_room = home.get_room(&Uuid::new_v4().to_string());
+        let home = SmartHome::new(vec![(
+            "кухня".to_string(),
+            Room::new(vec![(
+                "термометр 1".to_string(),
+                SmartDevice::Thermometer(Thermometer::new(22.0)),
+            )]),
+        )]);
+        let not_found_room = home.get_room("спальня");
         assert!(not_found_room.is_none());
     }
 
     #[test]
     fn test_add_room() {
-        let id = Uuid::new_v4();
-        let key = id.to_string();
         let mut home = SmartHome::new(vec![]);
-        let room = Room::with_id(id, vec![]);
-        home.add_room(key.clone(), room);
-        assert!(home.get_room(&key).is_some());
+        home.add_room("спальня".to_string(), Room::new(vec![]));
+        assert!(home.get_room("спальня").is_some());
         assert_eq!(home.rooms.len(), 1);
     }
 
     #[test]
     fn test_remove_room() {
-        let id = Uuid::new_v4();
-        let key = id.to_string();
-        let room = Room::with_id(id, vec![]);
-        let mut home = SmartHome::new(vec![room]);
-        assert!(home.remove_room(&key).is_some());
-        assert!(home.remove_room(&key).is_none());
+        let mut home = SmartHome::new(vec![("спальня".to_string(), Room::new(vec![]))]);
+        assert!(home.remove_room("спальня").is_some());
+        assert!(home.remove_room("спальня").is_none());
         assert!(home.rooms.is_empty());
     }
 
     #[test]
     fn test_get_room_device() {
-        let (room_id, device_id) = (Uuid::new_v4(), Uuid::new_v4());
-        let home = SmartHome::new(vec![Room::with_id(
-            room_id,
-            vec![SmartDevice::Thermometer(Thermometer::with_id(
-                device_id, 22.0,
-            ))],
+        let home = SmartHome::new(vec![(
+            "кухня".to_string(),
+            Room::new(vec![(
+                "термометр 1".to_string(),
+                SmartDevice::Thermometer(Thermometer::new(22.0)),
+            )]),
         )]);
 
         assert!(matches!(
-            home.get_room_device(room_id.to_string(), device_id.to_string()),
+            home.get_room_device("кухня".to_string(), "термометр 1".to_string()),
             Ok(SmartDevice::Thermometer(_))
         ));
     }
 
     #[test]
     fn test_get_room_device_room_not_found() {
-        let room_key = Uuid::new_v4().to_string();
         let home = SmartHome::new(vec![]);
 
         assert_eq!(
-            home.get_room_device(room_key.clone(), Uuid::new_v4().to_string())
+            home.get_room_device("кладовка".to_string(), "термометр 1".to_string())
                 .unwrap_err(),
-            GetDeviceError::RoomNotFound(room_key)
+            GetDeviceError::RoomNotFound("кладовка".to_string())
         );
     }
 
     #[test]
     fn test_get_room_device_device_not_found() {
-        let room_id = Uuid::new_v4();
-        let room_key = room_id.to_string();
-        let device_key = Uuid::new_v4().to_string();
-        let home = SmartHome::new(vec![Room::with_id(room_id, vec![])]);
+        let home = SmartHome::new(vec![("кухня".to_string(), Room::new(vec![]))]);
 
         assert_eq!(
-            home.get_room_device(room_key.clone(), device_key.clone())
+            home.get_room_device("кухня".to_string(), "розетка 1".to_string())
                 .unwrap_err(),
-            GetDeviceError::DeviceNotFound { room: room_key, device: device_key }
+            GetDeviceError::DeviceNotFound {
+                room: "кухня".to_string(),
+                device: "розетка 1".to_string()
+            }
         );
     }
 }

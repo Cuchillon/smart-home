@@ -9,18 +9,18 @@ pub struct Room {
 }
 
 impl Room {
-    pub fn new(devices: impl IntoIterator<Item = SmartDevice>) -> Self {
+    pub fn new(devices: impl IntoIterator<Item = (String, SmartDevice)>) -> Self {
         let id = Uuid::new_v4();
         Self {
             id,
-            devices: devices.into_iter().map(|d| (d.get_id().to_string(), d)).collect(),
+            devices: devices.into_iter().collect(),
         }
     }
 
-    pub fn with_id(id: Uuid, devices: impl IntoIterator<Item = SmartDevice>) -> Self {
+    pub fn with_id(id: Uuid, devices: impl IntoIterator<Item = (String, SmartDevice)>) -> Self {
         Self {
             id,
-            devices: devices.into_iter().map(|d| (d.get_id().to_string(), d)).collect(),
+            devices: devices.into_iter().collect(),
         }
     }
 
@@ -63,24 +63,35 @@ mod tests {
     #[test]
     fn test_devices() {
         let room = Room::new(vec![
-            SmartDevice::Thermometer(Thermometer::new(22.0)),
-            SmartDevice::Outlet(Outlet::new(true, 150.0)),
-            SmartDevice::Thermometer(Thermometer::new(19.5)),
+            (
+                "термометр 1".to_string(),
+                SmartDevice::Thermometer(Thermometer::new(22.0)),
+            ),
+            (
+                "розетка 1".to_string(),
+                SmartDevice::Outlet(Outlet::new(true, 150.0)),
+            ),
+            (
+                "термометр 2".to_string(),
+                SmartDevice::Thermometer(Thermometer::new(19.5)),
+            ),
         ]);
         assert_eq!(room.devices.len(), 3);
     }
 
     #[test]
     fn test_get_device() {
-        let id = Uuid::new_v4();
-        let key = id.to_string();
-        let room = Room::new(vec![SmartDevice::Thermometer(Thermometer::with_id(
-            id, 22.0,
-        ))]);
+        let room = Room::with_id(
+            Uuid::new_v4(),
+            vec![(
+                "термометр 1".to_string(),
+                SmartDevice::Thermometer(Thermometer::new(22.0)),
+            )],
+        );
 
         if let SmartDevice::Thermometer(thermometer) = room
-            .get_device(&key)
-            .unwrap_or_else(|| panic!("Device with key {key} not found"))
+            .get_device("термометр 1")
+            .unwrap_or_else(|| panic!("Device with key 'термометр 1' not found"))
         {
             assert_eq!(thermometer.get_temperature(), 22.0);
         } else {
@@ -90,30 +101,33 @@ mod tests {
 
     #[test]
     fn test_get_device_not_found() {
-        let room = Room::new(vec![SmartDevice::Thermometer(Thermometer::new(22.0))]);
-        let not_found_device = room.get_device(&Uuid::new_v4().to_string());
+        let room = Room::new(vec![(
+            "термометр 1".to_string(),
+            SmartDevice::Thermometer(Thermometer::new(22.0)),
+        )]);
+        let not_found_device = room.get_device("розетка 1");
         assert!(not_found_device.is_none());
     }
 
     #[test]
     fn test_add_device() {
-        let id = Uuid::new_v4();
-        let key = id.to_string();
         let mut room = Room::new(vec![]);
-        let device = SmartDevice::Thermometer(Thermometer::with_id(id, 22.0));
-        room.add_device(key.clone(), device);
-        assert!(room.get_device(&key).is_some());
+        room.add_device(
+            "термометр 1".to_string(),
+            SmartDevice::Thermometer(Thermometer::new(22.0)),
+        );
+        assert!(room.get_device("термометр 1").is_some());
         assert_eq!(room.devices.len(), 1);
     }
 
     #[test]
     fn test_remove_device() {
-        let id = Uuid::new_v4();
-        let key = id.to_string();
-        let device = SmartDevice::Thermometer(Thermometer::with_id(id, 22.0));
-        let mut room = Room::new(vec![device]);
-        assert!(room.remove_device(&key).is_some());
-        assert!(room.remove_device(&key).is_none());
+        let mut room = Room::new(vec![(
+            "термометр 1".to_string(),
+            SmartDevice::Thermometer(Thermometer::new(22.0)),
+        )]);
+        assert!(room.remove_device("термометр 1").is_some());
+        assert!(room.remove_device("термометр 1").is_none());
         assert!(room.devices.is_empty());
     }
 }
